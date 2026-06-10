@@ -52,6 +52,9 @@ def _split_on_slides(md: str) -> list[ExtractedSection]:
     if not matches:
         return []
     out: list[ExtractedSection] = []
+    preamble = md[: matches[0].start()].strip()
+    if preamble:
+        out.append(ExtractedSection(text=preamble))
     for i, m in enumerate(matches):
         start = m.end()
         end = matches[i + 1].start() if i + 1 < len(matches) else len(md)

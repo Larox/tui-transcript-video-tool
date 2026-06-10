@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from tui_transcript.services.rag.extractors.office import split_markdown
+from pathlib import Path
+
+from tui_transcript.services.rag.extractors.office import extract_office, split_markdown
+
+FIXTURES = Path(__file__).parent / "fixtures"
 
 SLIDES_MD = """\
 <!-- Slide number: 1 -->
@@ -57,3 +61,44 @@ def test_long_heading_label_is_truncated() -> None:
     sections = split_markdown(md)
     assert sections[0].section_label is not None
     assert len(sections[0].section_label) <= 60
+
+
+def test_extract_pptx_fixture() -> None:
+    sections = extract_office(FIXTURES / "slides.pptx")
+    joined = "\n".join(s.text for s in sections)
+    assert "Neural networks" in joined
+    assert "Backpropagation" in joined
+    assert len(sections) >= 2
+    assert any(s.section_label for s in sections)
+
+
+def test_extract_docx_fixture() -> None:
+    sections = extract_office(FIXTURES / "report.docx")
+    joined = "\n".join(s.text for s in sections)
+    assert "L1 and L2 penalties" in joined
+    labels = [s.section_label for s in sections if s.section_label]
+    assert any("Regularización" in lbl for lbl in labels)
+    assert any("Dropout" in lbl for lbl in labels)
+
+
+def test_extract_xlsx_fixture() -> None:
+    sections = extract_office(FIXTURES / "grades.xlsx")
+    joined = "\n".join(s.text for s in sections)
+    assert "Ada" in joined
+    assert len(sections) >= 1
+
+
+def test_extract_markdown_file(tmp_path) -> None:
+    md = tmp_path / "notes.md"
+    md.write_text("# Tema uno\ncontenido uno\n\n# Tema dos\ncontenido dos\n")
+    sections = extract_office(md)
+    assert len(sections) == 2
+    assert sections[0].section_label == "Tema uno"
+
+
+def test_slide_preamble_is_kept_unlabeled() -> None:
+    md = "Course intro text.\n\n<!-- Slide number: 1 -->\n# Title\nbody"
+    sections = split_markdown(md)
+    assert sections[0].section_label is None
+    assert "Course intro" in sections[0].text
+    assert sections[1].section_label == "Slide 1"

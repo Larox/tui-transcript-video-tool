@@ -12,6 +12,7 @@ from tui_transcript.services.rag.embedder import FakeEmbedder
 from tui_transcript.services.rag.ingest import (
     ingest_file,
     reindex_transcript,
+    source_type_for_file,
 )
 from tui_transcript.services.rag.store import FakeVectorStore
 
@@ -112,8 +113,6 @@ def test_reindex_transcript_writes_chunks(db: HistoryDB) -> None:
     assert all(c.collection_id == cid for c in store._items)
 
 
-from tui_transcript.services.rag.ingest import source_type_for_file
-
 PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -153,3 +152,40 @@ def test_reindex_transcript_overwrites_old_chunks(db: HistoryDB) -> None:
     # Re-run with the same content; count must stay the same.
     reindex_transcript(video_id=vid, collection_id=cid, db=db, embedder=embedder, store=store)
     assert len(store._items) == n1
+
+
+def test_ingest_markdown_file_sets_note_source_type(db, tmp_path):
+    cid = _seed_collection(db)
+    md = tmp_path / "apuntes.md"
+    md.write_text("# Tema\nuno dos tres cuatro cinco.")
+    cur = db._conn.execute(
+        "INSERT INTO materia_files "
+        "(collection_id, filename, storage_path, mime_type, size_bytes, status, uploaded_at) "
+        "VALUES (?, 'apuntes.md', ?, 'text/markdown', 10, 'pending', '2026-06-10')",
+        (cid, str(md)),
+    )
+    db._conn.commit()
+    store = FakeVectorStore()
+    ingest_file(file_id=cur.lastrowid, db=db, embedder=FakeEmbedder(), store=store)
+    assert store._items, "expected chunks"
+    assert all(c.source_type == "note" for c in store._items)
+    assert all(c.section_label == "Tema" for c in store._items)
+
+
+def test_ingest_notebooklm_origin_sets_notebooklm_source_type(db, tmp_path):
+    cid = _seed_collection(db)
+    md = tmp_path / "nblm-src1.md"
+    md.write_text("Texto importado de NotebookLM, suficiente para un chunk.")
+    cur = db._conn.execute(
+        "INSERT INTO materia_files "
+        "(collection_id, filename, storage_path, mime_type, size_bytes, status, uploaded_at, "
+        "origin, notebooklm_source_id) "
+        "VALUES (?, 'Fuente 1', ?, 'text/markdown', 10, 'pending', '2026-06-10', "
+        "'notebooklm', 'src1')",
+        (cid, str(md)),
+    )
+    db._conn.commit()
+    store = FakeVectorStore()
+    ingest_file(file_id=cur.lastrowid, db=db, embedder=FakeEmbedder(), store=store)
+    assert store._items
+    assert all(c.source_type == "notebooklm" for c in store._items)
