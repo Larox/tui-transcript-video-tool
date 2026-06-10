@@ -112,6 +112,25 @@ def test_reindex_transcript_writes_chunks(db: HistoryDB) -> None:
     assert all(c.collection_id == cid for c in store._items)
 
 
+from tui_transcript.services.rag.ingest import source_type_for_file
+
+PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def test_source_type_rule():
+    assert source_type_for_file("application/pdf", "upload") == "pdf"
+    assert source_type_for_file(PPTX_MIME, "upload") == "office"
+    assert source_type_for_file(DOCX_MIME, "upload") == "office"
+    assert source_type_for_file(XLSX_MIME, "upload") == "office"
+    assert source_type_for_file("text/markdown", "upload") == "note"
+    assert source_type_for_file("text/plain", "upload") == "note"
+    # origin wins regardless of format
+    assert source_type_for_file("text/markdown", "notebooklm") == "notebooklm"
+    assert source_type_for_file("application/pdf", "notebooklm") == "notebooklm"
+
+
 def test_reindex_transcript_overwrites_old_chunks(db: HistoryDB) -> None:
     cid = _seed_collection(db)
     db.record(

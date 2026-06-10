@@ -83,21 +83,23 @@ def delete_file(collection_id: int, file_id: int) -> dict:
     db = _db()
     try:
         row = db._conn.execute(
-            "SELECT storage_path FROM materia_files WHERE id=? AND collection_id=?",
+            "SELECT storage_path, mime_type, origin FROM materia_files WHERE id=? AND collection_id=?",
             (file_id, collection_id),
         ).fetchone()
         if row is None:
             raise HTTPException(404, f"File {file_id} not in materia {collection_id}")
+        storage_path, mime_type, origin = row
         try:
-            Path(row[0]).unlink(missing_ok=True)
+            Path(storage_path).unlink(missing_ok=True)
         except OSError:
             pass
         # Drop chunks too.
         from tui_transcript.services.rag.store import SqliteVecStore
         from tui_transcript.services.rag.embedder import OpenAIEmbedder
+        from tui_transcript.services.rag.ingest import source_type_for_file
         store = SqliteVecStore(db=db)
         store.delete(
-            source_type="pdf",
+            source_type=source_type_for_file(mime_type, origin),
             source_id=str(file_id),
             embedding_model=OpenAIEmbedder.model,
         )
