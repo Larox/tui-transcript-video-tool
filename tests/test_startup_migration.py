@@ -81,3 +81,94 @@ def test_skips_when_env_dir_does_not_exist(tmp_path, _tmp_db, monkeypatch):
     finally:
         db.close()
     assert dirs == []
+
+
+# ---------------------------------------------------------------------------
+# Universal-ingestion schema tests (2026-06-10)
+# ---------------------------------------------------------------------------
+
+import sqlite3  # noqa: E402
+
+
+def _cols(db: HistoryDB, table: str) -> set[str]:
+    return {r[1] for r in db._conn.execute(f"PRAGMA table_info({table})").fetchall()}
+
+
+def test_fresh_db_has_universal_ingestion_columns(tmp_path):
+    db = HistoryDB(tmp_path / "fresh.db")
+    try:
+        assert "section_label" in _cols(db, "rag_chunk_meta")
+        assert {"origin", "notebooklm_source_id", "stale"} <= _cols(db, "materia_files")
+        tables = {
+            r[0]
+            for r in db._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        assert "notebooklm_links" in tables
+    finally:
+        db.close()
+
+
+def test_old_db_gains_universal_ingestion_columns(tmp_path):
+    """Simulate a pre-2026-06 database: old-shape rag tables, then open HistoryDB."""
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(str(path))
+    conn.executescript("""
+        CREATE TABLE materia_files (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            collection_id   INTEGER NOT NULL,
+            filename        TEXT NOT NULL,
+            storage_path    TEXT NOT NULL,
+            mime_type       TEXT NOT NULL,
+            size_bytes      INTEGER NOT NULL,
+            status          TEXT NOT NULL,
+            error_message   TEXT,
+            uploaded_at     TEXT NOT NULL,
+            indexed_at      TEXT
+        );
+        CREATE TABLE rag_chunk_meta (
+            rowid           INTEGER PRIMARY KEY,
+            collection_id   INTEGER NOT NULL,
+            source_type     TEXT NOT NULL,
+            source_id       TEXT NOT NULL,
+            chunk_index     INTEGER NOT NULL,
+            text            TEXT NOT NULL,
+            page_number     INTEGER,
+            embedding_model TEXT NOT NULL,
+            UNIQUE(source_type, source_id, chunk_index, embedding_model)
+        );
+    """)
+    conn.execute(
+        "INSERT INTO materia_files (collection_id, filename, storage_path, mime_type, "
+        "size_bytes, status, uploaded_at) VALUES (1, 'a.pdf', '/x/a.pdf', "
+        "'application/pdf', 10, 'indexed', '2026-01-01')"
+    )
+    conn.commit()
+    conn.close()
+
+    db = HistoryDB(path)
+    try:
+        assert "section_label" in _cols(db, "rag_chunk_meta")
+        assert {"origin", "notebooklm_source_id", "stale"} <= _cols(db, "materia_files")
+        row = db._conn.execute(
+            "SELECT origin, stale FROM materia_files WHERE filename='a.pdf'"
+        ).fetchone()
+        assert row == ("upload", 0)
+    finally:
+        db.close()
+
+
+def test_migration_is_idempotent_for_new_tables(tmp_path):
+    path = tmp_path / "idem.db"
+    HistoryDB(path).close()
+    db = HistoryDB(path)  # second open must not raise
+    try:
+        assert "notebooklm_links" in {
+            r[0]
+            for r in db._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+    finally:
+        db.close()
