@@ -19,6 +19,7 @@ dependencies = [
     "openai>=1.50",
     "mcp>=1.0",
     "tiktoken>=0.7",
+    "markitdown[docx,pptx,xlsx]>=0.1.6",
 ]
 
 [project.scripts]
