@@ -19,13 +19,14 @@ class Chunk:
     """One chunk ready to write to the index."""
 
     collection_id: int
-    source_type: str            # 'pdf' | 'transcript'
+    source_type: str            # 'pdf' | 'office' | 'note' | 'notebooklm' | 'transcript'
     source_id: str
     chunk_index: int
     text: str
     page_number: int | None
     embedding_model: str
     embedding: list[float]
+    section_label: str | None = None
 
 
 @dataclass
@@ -40,6 +41,7 @@ class StoreHit:
     chunk_index: int
     text: str
     page_number: int | None
+    section_label: str | None = None
 
 
 class VectorStore(Protocol):
@@ -89,8 +91,9 @@ class SqliteVecStore:
 
             cur = conn.execute(
                 "INSERT INTO rag_chunk_meta "
-                "(collection_id, source_type, source_id, chunk_index, text, page_number, embedding_model) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "(collection_id, source_type, source_id, chunk_index, text, page_number, "
+                "section_label, embedding_model) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     c.collection_id,
                     c.source_type,
@@ -98,6 +101,7 @@ class SqliteVecStore:
                     c.chunk_index,
                     c.text,
                     c.page_number,
+                    c.section_label,
                     c.embedding_model,
                 ),
             )
@@ -122,7 +126,7 @@ class SqliteVecStore:
         # 1 - distance**2 / 2 (correct for unit vectors).
         sql = (
             "SELECT v.rowid, v.distance, m.collection_id, m.source_type, m.source_id, "
-            "m.chunk_index, m.text, m.page_number "
+            "m.chunk_index, m.text, m.page_number, m.section_label "
             "FROM rag_chunks v "
             "JOIN rag_chunk_meta m ON m.rowid = v.rowid "
             "WHERE v.embedding MATCH ? AND k = ? AND m.embedding_model = ?"
@@ -146,6 +150,7 @@ class SqliteVecStore:
                     chunk_index=r[5],
                     text=r[6],
                     page_number=r[7],
+                    section_label=r[8],
                 )
             )
         return hits
@@ -218,6 +223,7 @@ class FakeVectorStore:
                     chunk_index=c.chunk_index,
                     text=c.text,
                     page_number=c.page_number,
+                    section_label=c.section_label,
                 )
             )
         return out

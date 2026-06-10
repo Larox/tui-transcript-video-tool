@@ -125,3 +125,41 @@ def test_fake_vector_store_roundtrip() -> None:
     assert hits[0].text == "t"
     s.delete(source_type="pdf", source_id="42", embedding_model="fake-embedder-v1")
     assert s.query(e.embed(["t"])[0], collection_id=1, embedding_model="fake-embedder-v1", k=1) == []
+
+
+def _mk_chunk(label: str | None) -> Chunk:
+    return Chunk(
+        collection_id=1,
+        source_type="office",
+        source_id="42",
+        chunk_index=0,
+        text="backprop is gradient descent through the chain rule",
+        page_number=None,
+        embedding_model="fake-embedder-v1",
+        embedding=[1.0] + [0.0] * 1535,
+        section_label=label,
+    )
+
+
+def test_sqlite_store_roundtrips_section_label(db):
+    store = SqliteVecStore(db=db)
+    store.upsert([_mk_chunk("Slide 7")])
+    hits = store.query(
+        [1.0] + [0.0] * 1535,
+        collection_id=1,
+        embedding_model="fake-embedder-v1",
+        k=1,
+    )
+    assert hits[0].section_label == "Slide 7"
+
+
+def test_fake_store_roundtrips_section_label():
+    store = FakeVectorStore()
+    store.upsert([_mk_chunk("§ Regularización")])
+    hits = store.query(
+        [1.0] + [0.0] * 1535,
+        collection_id=1,
+        embedding_model="fake-embedder-v1",
+        k=1,
+    )
+    assert hits[0].section_label == "§ Regularización"
