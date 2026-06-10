@@ -37,10 +37,10 @@ class FakeNotebookLMClient:
         texts: dict[tuple[str, str], str] | None = None,
         notes: dict[str, str] | None = None,
     ) -> None:
-        self.notebooks = notebooks or []
-        self.sources = sources or {}
-        self.texts = texts or {}
-        self.notes = notes or {}
+        self.notebooks = list(notebooks) if notebooks is not None else []
+        self.sources = dict(sources) if sources is not None else {}
+        self.texts = dict(texts) if texts is not None else {}
+        self.notes = dict(notes) if notes is not None else {}
         self.fail_with: Exception | None = None
 
     def _maybe_fail(self) -> None:
