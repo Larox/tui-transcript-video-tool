@@ -554,6 +554,7 @@ class RagSearchHit(BaseModel):
     source_label: str
     source_id: str
     page_number: int | None
+    section_label: str | None = None
     chunk_index: int
 
 
