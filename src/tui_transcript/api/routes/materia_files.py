@@ -11,10 +11,27 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from tui_transcript.api.schemas import MateriaFileEntry
 from tui_transcript.services.history import HistoryDB
 from tui_transcript.services.rag import background
+from tui_transcript.services.rag.extractors import get_extractor
 
 router = APIRouter(prefix="/materias", tags=["materia-files"])
 
 STORAGE_ROOT = Path.home() / ".tui_transcript" / "materia_files"
+
+EXT_TO_MIME = {
+    ".pdf": "application/pdf",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".md": "text/markdown",
+    ".markdown": "text/markdown",
+    ".txt": "text/plain",
+}
+
+
+def resolve_mime(filename: str | None, content_type: str | None) -> str:
+    """Extension wins (browsers lie about office/markdown MIME types)."""
+    suffix = Path(filename or "").suffix.lower()
+    return EXT_TO_MIME.get(suffix) or content_type or "application/octet-stream"
 
 
 def _db() -> HistoryDB:
@@ -29,6 +46,14 @@ async def upload_file(collection_id: int, file: UploadFile = File(...)) -> Mater
             "SELECT 1 FROM collections WHERE id=?", (collection_id,)
         ).fetchone() is None:
             raise HTTPException(404, f"Collection {collection_id} not found")
+
+        mime = resolve_mime(file.filename, file.content_type)
+        if get_extractor(mime) is None:
+            raise HTTPException(
+                415,
+                f"Tipo de archivo no soportado: {file.filename}. "
+                "Soportados: .pdf .pptx .docx .xlsx .md .txt",
+            )
 
         STORAGE_ROOT.mkdir(parents=True, exist_ok=True)
         materia_dir = STORAGE_ROOT / str(collection_id)
@@ -45,7 +70,7 @@ async def upload_file(collection_id: int, file: UploadFile = File(...)) -> Mater
                 collection_id,
                 file.filename,
                 str(storage_path),
-                file.content_type or "application/octet-stream",
+                mime,
                 len(body),
                 datetime.now(timezone.utc).isoformat(),
             ),
@@ -55,7 +80,7 @@ async def upload_file(collection_id: int, file: UploadFile = File(...)) -> Mater
         background.enqueue_ingest_file(fid)
         row = db._conn.execute(
             "SELECT id, collection_id, filename, mime_type, size_bytes, status, "
-            "error_message, uploaded_at, indexed_at FROM materia_files WHERE id=?",
+            "error_message, uploaded_at, indexed_at, origin, stale FROM materia_files WHERE id=?",
             (fid,),
         ).fetchone()
         return _row_to_entry(row)
@@ -69,7 +94,7 @@ def list_files(collection_id: int) -> list[MateriaFileEntry]:
     try:
         rows = db._conn.execute(
             "SELECT id, collection_id, filename, mime_type, size_bytes, status, "
-            "error_message, uploaded_at, indexed_at FROM materia_files "
+            "error_message, uploaded_at, indexed_at, origin, stale FROM materia_files "
             "WHERE collection_id=? ORDER BY uploaded_at DESC",
             (collection_id,),
         ).fetchall()
@@ -140,4 +165,6 @@ def _row_to_entry(r) -> MateriaFileEntry:
         error_message=r[6],
         uploaded_at=r[7],
         indexed_at=r[8],
+        origin=r[9],
+        stale=bool(r[10]),
     )

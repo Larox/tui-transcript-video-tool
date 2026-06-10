@@ -114,3 +114,32 @@ def test_rag_search_returns_hits_after_ingest(client) -> None:
 def test_reindex_endpoint(client) -> None:
     r = client.post("/api/materias/1/reindex")
     assert r.status_code == 202
+
+
+def test_upload_markdown_is_accepted(client) -> None:
+    res = client.post(
+        "/api/materias/1/files",
+        files={"file": ("notas.md", b"# Tema\nhola", "text/markdown")},
+    )
+    assert res.status_code == 201, res.text
+    body = res.json()
+    assert body["origin"] == "upload"
+    assert body["stale"] is False
+
+
+def test_upload_unsupported_type_is_rejected(client) -> None:
+    res = client.post(
+        "/api/materias/1/files",
+        files={"file": ("virus.exe", b"MZ", "application/octet-stream")},
+    )
+    assert res.status_code == 415
+
+
+def test_upload_mime_is_derived_from_extension(client) -> None:
+    # Browsers often send octet-stream for .md — extension must win.
+    res = client.post(
+        "/api/materias/1/files",
+        files={"file": ("notas.md", b"# T\nx", "application/octet-stream")},
+    )
+    assert res.status_code == 201, res.text
+    assert res.json()["mime_type"] == "text/markdown"

@@ -541,6 +541,8 @@ class MateriaFileEntry(BaseModel):
     error_message: str | None
     uploaded_at: str
     indexed_at: str | None
+    origin: str = "upload"
+    stale: bool = False
 
 
 class RagSearchHit(BaseModel):
