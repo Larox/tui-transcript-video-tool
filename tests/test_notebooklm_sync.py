@@ -160,3 +160,30 @@ def test_sync_failure_sets_link_error_state(db, storage_root):
     ).fetchone()
     assert link[0] == "error"
     assert "session expired" in link[1]
+
+
+def test_sync_skips_stale_flagging_when_notebook_emptied(db, storage_root):
+    cid = _seed_collection(db)
+    link_id = _seed_link(db, cid)
+    client = _fake()
+    sync_link(link_id=link_id, db=db, client=client, enqueue=lambda _: None)
+    client.sources["nb1"] = []
+    client.texts.clear()
+    client.notes.clear()
+    sync_link(link_id=link_id, db=db, client=client, enqueue=lambda _: None)
+    rows = _file_rows(db, cid)
+    assert rows, "old imports must remain"
+    assert all(r[4] == 0 for r in rows)  # nothing stale-flagged
+
+
+def test_sync_skips_stale_flagging_with_multiple_links(db, storage_root):
+    cid = _seed_collection(db)
+    link_id = _seed_link(db, cid)
+    _seed_link(db, cid, notebook_id="nb2")
+    client = _fake()
+    sync_link(link_id=link_id, db=db, client=client, enqueue=lambda _: None)
+    client.sources["nb1"] = [s for s in client.sources["nb1"] if s.id != "s2"]
+    del client.texts[("nb1", "s2")]
+    sync_link(link_id=link_id, db=db, client=client, enqueue=lambda _: None)
+    by_sid = {r[2]: r for r in _file_rows(db, cid)}
+    assert by_sid["s2"][4] == 0  # NOT flagged: two links -> detection skipped

@@ -72,10 +72,12 @@ def sync_link(
             seen.add(notes_sid)
             enqueue(fid)
 
-        # Anything previously imported but missing now -> stale. Only safe when
-        # this materia has exactly one linked notebook (else another notebook's
-        # imports would be wrongly flagged); with multiple links we skip stale
-        # detection — documented v1 limitation.
+        # Anything previously imported but missing now -> stale. Two deliberate
+        # limitations: (a) only safe when this materia has exactly one linked
+        # notebook (else another notebook's imports would be wrongly flagged);
+        # (b) when `seen` is empty (notebook emptied upstream or all sources
+        # empty) we skip flagging entirely rather than stale-ing everything —
+        # old imports stay queryable; deletion is always manual.
         n_links = conn.execute(
             "SELECT COUNT(*) FROM notebooklm_links WHERE collection_id=?",
             (collection_id,),
