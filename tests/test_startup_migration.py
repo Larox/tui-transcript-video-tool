@@ -172,3 +172,16 @@ def test_migration_is_idempotent_for_new_tables(tmp_path):
         }
     finally:
         db.close()
+
+
+def test_historydb_default_path_is_late_bound(tmp_path, monkeypatch):
+    """Monkeypatching DB_PATH must redirect no-arg HistoryDB() — guards test isolation."""
+    import tui_transcript.services.history as history
+
+    patched = tmp_path / "redirected.db"
+    monkeypatch.setattr(history, "DB_PATH", patched)
+    db = HistoryDB()
+    try:
+        assert patched.exists()
+    finally:
+        db.close()

@@ -208,7 +208,9 @@ USING fts5(video_id UNINDEXED, output_title, source_path, content);
 class HistoryDB:
     """Lightweight SQLite store that remembers which videos have been processed."""
 
-    def __init__(self, db_path: Path = DB_PATH) -> None:
+    def __init__(self, db_path: Path | None = None) -> None:
+        if db_path is None:
+            db_path = DB_PATH  # module-level lookup at call time — monkeypatchable
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.execute("PRAGMA journal_mode=WAL")
