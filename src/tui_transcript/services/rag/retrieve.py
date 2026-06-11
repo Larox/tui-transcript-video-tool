@@ -21,10 +21,11 @@ class Hit:
     score: float
     collection_id: int
     collection_name: str
-    source_type: str             # 'pdf' | 'transcript'
+    source_type: str             # 'pdf' | 'office' | 'note' | 'notebooklm' | 'transcript'
     source_label: str            # filename or class title
     source_id: str
     page_number: int | None
+    section_label: str | None
     chunk_index: int
 
 
@@ -65,7 +66,7 @@ def _hydrate(h: StoreHit, db: HistoryDB) -> Hit:
     ).fetchone()
     collection_name = name_row[0] if name_row else "?"
 
-    if h.source_type == "pdf":
+    if h.source_type in ("pdf", "office", "note", "notebooklm"):
         row = db._conn.execute(
             "SELECT filename FROM materia_files WHERE id = ?", (int(h.source_id),)
         ).fetchone()
@@ -89,5 +90,6 @@ def _hydrate(h: StoreHit, db: HistoryDB) -> Hit:
         source_label=source_label,
         source_id=h.source_id,
         page_number=h.page_number,
+        section_label=h.section_label,
         chunk_index=h.chunk_index,
     )

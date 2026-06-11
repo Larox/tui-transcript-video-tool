@@ -9,7 +9,7 @@ from tui_transcript.services.history import HistoryDB
 from tui_transcript.services.rag import ingest
 from tui_transcript.services.rag.embedder import FakeEmbedder
 from tui_transcript.services.rag.retrieve import Hit, search
-from tui_transcript.services.rag.store import FakeVectorStore
+from tui_transcript.services.rag.store import Chunk, FakeVectorStore
 
 
 def _seed_with_pdf(db: HistoryDB, store: FakeVectorStore, embedder: FakeEmbedder) -> int:
@@ -79,3 +79,43 @@ def test_search_drops_low_scores(db: HistoryDB) -> None:
     hits = search("totally orthogonal nonsense xyzzy", db=db, embedder=embedder, store=store)
     # We don't assert empty (collisions possible) but no result should exceed the floor.
     assert all(h.score >= 0.25 for h in hits)
+
+
+def test_search_hydrates_office_file_label_and_section(db):
+    db._conn.execute(
+        "INSERT INTO collections (name, collection_type, description, created_at, updated_at) "
+        "VALUES ('Redes', 'course', '', '2026-06-10', '2026-06-10')"
+    )
+    cid = db._conn.execute("SELECT id FROM collections").fetchone()[0]
+    cur = db._conn.execute(
+        "INSERT INTO materia_files "
+        "(collection_id, filename, storage_path, mime_type, size_bytes, status, uploaded_at) "
+        "VALUES (?, 'tema4.pptx', '/x/tema4.pptx', "
+        "'application/vnd.openxmlformats-officedocument.presentationml.presentation', "
+        "1, 'indexed', '2026-06-10')",
+        (cid,),
+    )
+    db._conn.commit()
+    fid = cur.lastrowid
+
+    embedder = FakeEmbedder()
+    store = FakeVectorStore()
+    text = "softmax convierte logits en probabilidades"
+    store.upsert([
+        Chunk(
+            collection_id=cid,
+            source_type="office",
+            source_id=str(fid),
+            chunk_index=0,
+            text=text,
+            page_number=None,
+            embedding_model=embedder.model,
+            embedding=embedder.embed([text])[0],
+            section_label="Slide 7",
+        )
+    ])
+    hits = search("softmax probabilidades", db=db, embedder=embedder, store=store)
+    assert hits, "expected a hit"
+    assert hits[0].source_type == "office"
+    assert hits[0].source_label == "tema4.pptx"
+    assert hits[0].section_label == "Slide 7"

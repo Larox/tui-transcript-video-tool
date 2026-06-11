@@ -28,6 +28,26 @@ logger = logging.getLogger(__name__)
 
 EMBED_BATCH = 100
 
+OFFICE_MIME_TYPES = {
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+NOTE_MIME_TYPES = {"text/markdown", "text/plain"}
+
+
+def source_type_for_file(mime_type: str, origin: str) -> str:
+    """Spec rule: NotebookLM origin wins; otherwise by MIME."""
+    if origin == "notebooklm":
+        return "notebooklm"
+    if mime_type == "application/pdf":
+        return "pdf"
+    if mime_type in OFFICE_MIME_TYPES:
+        return "office"
+    if mime_type in NOTE_MIME_TYPES:
+        return "note"
+    return "file"
+
 
 def ingest_file(
     *,
@@ -44,12 +64,13 @@ def ingest_file(
     store = store or SqliteVecStore(db=db)
     try:
         row = db._conn.execute(
-            "SELECT collection_id, storage_path, mime_type FROM materia_files WHERE id = ?",
+            "SELECT collection_id, storage_path, mime_type, origin FROM materia_files WHERE id = ?",
             (file_id,),
         ).fetchone()
         if row is None:
             raise RuntimeError(f"materia_files id {file_id} not found")
-        collection_id, storage_path, mime_type = row
+        collection_id, storage_path, mime_type, origin = row
+        source_type = source_type_for_file(mime_type, origin)
 
         try:
             _set_status(db, file_id, "extracting")
@@ -64,7 +85,7 @@ def ingest_file(
 
             _set_status(db, file_id, "embedding")
             store.delete(
-                source_type="pdf",
+                source_type=source_type,
                 source_id=str(file_id),
                 embedding_model=embedder.model,
             )
@@ -72,7 +93,7 @@ def ingest_file(
                 db=db,
                 store=store,
                 embedder=embedder,
-                source_type="pdf",
+                source_type=source_type,
                 source_id=str(file_id),
                 collection_id=collection_id,
                 chunks_out=chunks_out,
@@ -177,6 +198,7 @@ def _embed_and_upsert(
                 chunk_index=batch_start + i,
                 text=c.text,
                 page_number=c.page_number,
+                section_label=c.section_label,
                 embedding_model=embedder.model,
                 embedding=vec,
             )

@@ -22,6 +22,7 @@ from tui_transcript.api.routes import (
     learning,
     materia_files,
     models,
+    notebooklm,
     paths,
     rag,
     search,
@@ -96,6 +97,7 @@ app.include_router(generation.router, prefix="/api")
 app.include_router(learning.router, prefix="/api")
 app.include_router(materia_files.router, prefix="/api")
 app.include_router(models.router, prefix="/api")
+app.include_router(notebooklm.router, prefix="/api")
 app.include_router(paths.router, prefix="/api")
 app.include_router(rag.router, prefix="/api")
 app.include_router(search.router, prefix="/api")

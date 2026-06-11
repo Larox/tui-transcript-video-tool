@@ -107,3 +107,38 @@ def test_search_knowledge_no_materia_searches_all(db: HistoryDB) -> None:
     hits = search_knowledge("redes neuronales", db=db,
                             embedder=FakeEmbedder(), store=store)
     assert len(hits) >= 1
+
+
+from tui_transcript.services.rag.retrieve import Hit
+from tui_transcript_mcp.tools import _to_mcp
+
+
+def _hit(source_type: str, label: str, section: str | None = None) -> Hit:
+    return Hit(
+        text="t",
+        score=0.9,
+        collection_id=1,
+        collection_name="Redes",
+        source_type=source_type,
+        source_label=label,
+        source_id="1",
+        page_number=None,
+        section_label=section,
+        chunk_index=0,
+    )
+
+
+def test_mcp_citation_office_slides():
+    assert _to_mcp(_hit("office", "tema4.pptx", "Slide 7")).source == "Slides: tema4.pptx — Slide 7"
+
+
+def test_mcp_citation_office_doc():
+    assert _to_mcp(_hit("office", "apuntes.docx", "Regularización")).source == "Doc: apuntes.docx — Regularización"
+
+
+def test_mcp_citation_note():
+    assert _to_mcp(_hit("note", "resumen.md")).source == "Nota: resumen.md"
+
+
+def test_mcp_citation_notebooklm():
+    assert _to_mcp(_hit("notebooklm", "Redes / Fuente 1")).source == "NotebookLM: Redes / Fuente 1"

@@ -12,10 +12,11 @@ from dataclasses import dataclass
 
 @dataclass
 class ExtractedSection:
-    """One unit of upstream content (e.g. one PDF page, one transcript paragraph)."""
+    """One unit of upstream content (e.g. one PDF page, one slide, one heading block)."""
 
     text: str
     page_number: int | None = None
+    section_label: str | None = None
 
 
 @dataclass
@@ -25,6 +26,7 @@ class ChunkOut:
     text: str
     chunk_index: int
     page_number: int | None
+    section_label: str | None = None
 
 
 def chunk_sections(
@@ -41,7 +43,14 @@ def chunk_sections(
         if not text:
             continue
         for piece in _split_one(text, target_chars=target_chars, overlap_chars=overlap_chars):
-            out.append(ChunkOut(text=piece, chunk_index=idx, page_number=sec.page_number))
+            out.append(
+                ChunkOut(
+                    text=piece,
+                    chunk_index=idx,
+                    page_number=sec.page_number,
+                    section_label=sec.section_label,
+                )
+            )
             idx += 1
     return out
 

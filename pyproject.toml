@@ -19,12 +19,15 @@ dependencies = [
     "openai>=1.50",
     "mcp>=1.0",
     "tiktoken>=0.7",
+    "markitdown[docx,pptx,xlsx]>=0.1.6",
+    "notebooklm-py>=0.7.1",
 ]
 
 [project.scripts]
 tui-transcript = "tui_transcript.app:main"
 tui-transcript-api = "tui_transcript.api.main:run"
 tui-transcript-mcp = "tui_transcript_mcp.server:main"
+tui-transcript-nblm = "tui_transcript.services.notebooklm.auth:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -40,9 +43,13 @@ dev = [
     "pytest-asyncio>=0.23",
     "reportlab>=4.0",
 ]
+# Browser-login extras (Playwright) needed only to run the one-time
+# `tui-transcript-nblm login`. Not required for the runtime adapter.
+nblm-auth = ["notebooklm-py[browser]"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 markers = [
     "openai: integration test that hits the live OpenAI API; opt-in via -m openai",
+    "notebooklm: integration test that hits live NotebookLM with a saved session; opt-in via -m notebooklm",
 ]

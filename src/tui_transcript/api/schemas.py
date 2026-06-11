@@ -541,6 +541,8 @@ class MateriaFileEntry(BaseModel):
     error_message: str | None
     uploaded_at: str
     indexed_at: str | None
+    origin: str = "upload"
+    stale: bool = False
 
 
 class RagSearchHit(BaseModel):
@@ -552,6 +554,7 @@ class RagSearchHit(BaseModel):
     source_label: str
     source_id: str
     page_number: int | None
+    section_label: str | None = None
     chunk_index: int
 
 
@@ -559,3 +562,34 @@ class RagSearchRequest(BaseModel):
     query: str
     collection_id: int | None = None
     k: int = 8
+
+
+# ------------------------------------------------------------------
+# NotebookLM
+# ------------------------------------------------------------------
+
+
+class NotebookLMStatus(BaseModel):
+    session_saved: bool
+    reachable: bool
+    error: str | None
+
+
+class NotebookEntry(BaseModel):
+    id: str
+    title: str
+
+
+class NotebookLMLinkCreate(BaseModel):
+    notebook_id: str
+
+
+class NotebookLMLinkEntry(BaseModel):
+    id: int
+    collection_id: int
+    notebook_id: str
+    notebook_title: str
+    status: str
+    error_message: str | None
+    last_synced_at: str | None
+    created_at: str

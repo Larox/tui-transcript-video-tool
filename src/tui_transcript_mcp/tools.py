@@ -119,6 +119,14 @@ def _to_mcp(h: Hit) -> McpHit:
         source = f"PDF: {h.source_label}{page}"
     elif h.source_type == "transcript":
         source = f"Clase: {h.source_label} (transcripción)"
+    elif h.source_type == "office":
+        sec = f" — {h.section_label}" if h.section_label else ""
+        kind = "Slides" if h.source_label.lower().endswith(".pptx") else "Doc"
+        source = f"{kind}: {h.source_label}{sec}"
+    elif h.source_type == "note":
+        source = f"Nota: {h.source_label}"
+    elif h.source_type == "notebooklm":
+        source = f"NotebookLM: {h.source_label}"
     else:
         source = f"{h.source_type}: {h.source_label}"
     return McpHit(text=h.text, source=source, materia=h.collection_name, score=h.score)

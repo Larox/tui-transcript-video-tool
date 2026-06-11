@@ -55,3 +55,16 @@ def test_paragraph_boundary_preserved_when_possible() -> None:
 def test_empty_input() -> None:
     assert chunk_sections([], target_chars=800, overlap_chars=100) == []
     assert chunk_sections([ExtractedSection(text="", page_number=1)], target_chars=800, overlap_chars=100) == []
+
+
+def test_chunks_carry_section_label() -> None:
+    sections = [
+        ExtractedSection(text="alpha " * 300, section_label="Slide 2"),
+        ExtractedSection(text="short", section_label=None),
+    ]
+    chunks = chunk_sections(sections)
+    labeled = [c for c in chunks if c.section_label == "Slide 2"]
+    assert len(labeled) >= 2  # the long section split into several chunks
+    assert len(labeled) == len(chunks) - 1  # every chunk from the labeled section keeps its label
+    assert chunks[-1].section_label is None
+    assert all(c.page_number is None for c in chunks)

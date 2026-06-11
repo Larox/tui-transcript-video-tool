@@ -10,6 +10,8 @@ export interface MateriaFileEntry {
   error_message: string | null;
   uploaded_at: string;
   indexed_at: string | null;
+  origin: 'upload' | 'notebooklm';
+  stale: boolean;
 }
 
 export interface RagSearchHit {
@@ -17,10 +19,11 @@ export interface RagSearchHit {
   score: number;
   collection_id: number;
   collection_name: string;
-  source_type: 'pdf' | 'transcript';
+  source_type: 'pdf' | 'office' | 'note' | 'notebooklm' | 'transcript';
   source_label: string;
   source_id: string;
   page_number: number | null;
+  section_label: string | null;
   chunk_index: number;
 }
 

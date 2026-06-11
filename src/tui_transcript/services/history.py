@@ -208,7 +208,9 @@ USING fts5(video_id UNINDEXED, output_title, source_path, content);
 class HistoryDB:
     """Lightweight SQLite store that remembers which videos have been processed."""
 
-    def __init__(self, db_path: Path = DB_PATH) -> None:
+    def __init__(self, db_path: Path | None = None) -> None:
+        if db_path is None:
+            db_path = DB_PATH  # module-level lookup at call time — monkeypatchable
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.execute("PRAGMA journal_mode=WAL")
@@ -371,7 +373,10 @@ class HistoryDB:
                 status          TEXT NOT NULL,
                 error_message   TEXT,
                 uploaded_at     TEXT NOT NULL,
-                indexed_at      TEXT
+                indexed_at      TEXT,
+                origin          TEXT NOT NULL DEFAULT 'upload',
+                notebooklm_source_id TEXT,
+                stale           INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE VIRTUAL TABLE IF NOT EXISTS rag_chunks USING vec0(
@@ -386,6 +391,7 @@ class HistoryDB:
                 chunk_index     INTEGER NOT NULL,
                 text            TEXT NOT NULL,
                 page_number     INTEGER,
+                section_label   TEXT,
                 embedding_model TEXT NOT NULL,
                 UNIQUE(source_type, source_id, chunk_index, embedding_model)
             );
@@ -404,6 +410,42 @@ class HistoryDB:
                 cost_usd    REAL NOT NULL,
                 created_at  TEXT NOT NULL
             );
+        """)
+        # --- Universal ingestion (2026-06-10): upgrade path for existing DBs ---
+        rag_meta_cols = {
+            row[1]
+            for row in self._conn.execute("PRAGMA table_info(rag_chunk_meta)").fetchall()
+        }
+        if "section_label" not in rag_meta_cols:
+            self._conn.execute("ALTER TABLE rag_chunk_meta ADD COLUMN section_label TEXT")
+        mf_cols = {
+            row[1]
+            for row in self._conn.execute("PRAGMA table_info(materia_files)").fetchall()
+        }
+        if "origin" not in mf_cols:
+            self._conn.execute(
+                "ALTER TABLE materia_files ADD COLUMN origin TEXT NOT NULL DEFAULT 'upload'"
+            )
+        if "notebooklm_source_id" not in mf_cols:
+            self._conn.execute(
+                "ALTER TABLE materia_files ADD COLUMN notebooklm_source_id TEXT"
+            )
+        if "stale" not in mf_cols:
+            self._conn.execute(
+                "ALTER TABLE materia_files ADD COLUMN stale INTEGER NOT NULL DEFAULT 0"
+            )
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS notebooklm_links (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                collection_id   INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+                notebook_id     TEXT NOT NULL,
+                notebook_title  TEXT NOT NULL,
+                status          TEXT NOT NULL DEFAULT 'linked',
+                error_message   TEXT,
+                last_synced_at  TEXT,
+                created_at      TEXT NOT NULL,
+                UNIQUE(collection_id, notebook_id)
+            )
         """)
         self._conn.commit()
 
