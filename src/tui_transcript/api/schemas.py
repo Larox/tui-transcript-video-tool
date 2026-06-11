@@ -562,3 +562,34 @@ class RagSearchRequest(BaseModel):
     query: str
     collection_id: int | None = None
     k: int = 8
+
+
+# ------------------------------------------------------------------
+# NotebookLM
+# ------------------------------------------------------------------
+
+
+class NotebookLMStatus(BaseModel):
+    session_saved: bool
+    reachable: bool
+    error: str | None
+
+
+class NotebookEntry(BaseModel):
+    id: str
+    title: str
+
+
+class NotebookLMLinkCreate(BaseModel):
+    notebook_id: str
+
+
+class NotebookLMLinkEntry(BaseModel):
+    id: int
+    collection_id: int
+    notebook_id: str
+    notebook_title: str
+    status: str
+    error_message: str | None
+    last_synced_at: str | None
+    created_at: str

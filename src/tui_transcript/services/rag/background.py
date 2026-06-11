@@ -80,6 +80,12 @@ def enqueue_reindex_transcript(video_id: int, collection_id: int) -> None:
     )
 
 
+def enqueue_sync_notebooklm(link_id: int) -> None:
+    if _queue is None:
+        raise RuntimeError("worker not started")
+    _queue.put_nowait(("sync_notebooklm", {"link_id": link_id}))
+
+
 async def drain() -> None:
     """Block until the queue is empty AND the in-flight job finishes. Test helper."""
     if _queue is None:
@@ -107,6 +113,16 @@ def _dispatch(kind: str, kwargs: dict) -> None:
         ingest_file(db=_db, embedder=_embedder, store=_store, **kwargs)
     elif kind == "reindex_transcript":
         reindex_transcript(db=_db, embedder=_embedder, store=_store, **kwargs)
+    elif kind == "sync_notebooklm":
+        from tui_transcript.services.notebooklm.client import get_client
+        from tui_transcript.services.notebooklm.sync import sync_link
+
+        sync_link(
+            db=_db,
+            client=get_client(),
+            enqueue=enqueue_ingest_file,
+            **kwargs,
+        )
     else:
         raise RuntimeError(f"unknown job kind: {kind}")
 
@@ -118,3 +134,8 @@ def _recover_stuck_jobs() -> None:
     ).fetchall()
     for (file_id,) in rows:
         enqueue_ingest_file(file_id)
+    _db._conn.execute(
+        "UPDATE notebooklm_links SET status='error', "
+        "error_message='Sync interrumpido por reinicio' WHERE status='syncing'"
+    )
+    _db._conn.commit()
