@@ -187,3 +187,13 @@ def test_sync_skips_stale_flagging_with_multiple_links(db, storage_root):
     sync_link(link_id=link_id, db=db, client=client, enqueue=lambda _: None)
     by_sid = {r[2]: r for r in _file_rows(db, cid)}
     assert by_sid["s2"][4] == 0  # NOT flagged: two links -> detection skipped
+
+
+def test_real_client_requires_session(tmp_path, monkeypatch) -> None:
+    import tui_transcript.services.notebooklm.auth as auth_mod
+    from tui_transcript.services.notebooklm.real import RealNotebookLMClient
+    from tui_transcript.services.notebooklm.types import NotebookLMAuthError
+
+    monkeypatch.setattr(auth_mod, "SESSION_DIR", tmp_path)  # no session file here
+    with pytest.raises(NotebookLMAuthError):
+        RealNotebookLMClient()
