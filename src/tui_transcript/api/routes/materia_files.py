@@ -12,10 +12,9 @@ from tui_transcript.api.schemas import MateriaFileEntry
 from tui_transcript.services.history import HistoryDB
 from tui_transcript.services.rag import background
 from tui_transcript.services.rag.extractors import get_extractor
+from tui_transcript.services.rag.storage import materia_dir
 
 router = APIRouter(prefix="/materias", tags=["materia-files"])
-
-STORAGE_ROOT = Path.home() / ".tui_transcript" / "materia_files"
 
 EXT_TO_MIME = {
     ".pdf": "application/pdf",
@@ -55,10 +54,8 @@ async def upload_file(collection_id: int, file: UploadFile = File(...)) -> Mater
                 "Soportados: .pdf .pptx .docx .xlsx .md .txt",
             )
 
-        STORAGE_ROOT.mkdir(parents=True, exist_ok=True)
-        materia_dir = STORAGE_ROOT / str(collection_id)
-        materia_dir.mkdir(parents=True, exist_ok=True)
-        storage_path = materia_dir / f"{uuid.uuid4()}-{file.filename}"
+        target_dir = materia_dir(collection_id)
+        storage_path = target_dir / f"{uuid.uuid4()}-{file.filename}"
         body = await file.read()
         storage_path.write_bytes(body)
 

@@ -12,13 +12,13 @@ from fastapi.testclient import TestClient
 def client(monkeypatch, tmp_path):
     # Force HistoryDB and the materia_files storage root into tmp_path.
     from tui_transcript.services.history import HistoryDB
-    from tui_transcript.api.routes import materia_files as mf_routes
+    import tui_transcript.services.rag.storage as rag_storage
 
     db_path = tmp_path / "h.db"
     monkeypatch.setattr(
         "tui_transcript.services.history.DB_PATH", db_path
     )
-    monkeypatch.setattr(mf_routes, "STORAGE_ROOT", tmp_path / "files")
+    monkeypatch.setattr(rag_storage, "MATERIA_FILES_ROOT", tmp_path / "files")
 
     # Use FakeEmbedder + FakeVectorStore for the worker. Patch the start()
     # function so the FastAPI lifespan boots the worker with fakes inside
