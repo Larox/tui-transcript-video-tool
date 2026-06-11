@@ -70,3 +70,51 @@ async def test_recover_stuck_jobs_on_start(db: HistoryDB) -> None:
         "SELECT status FROM materia_files WHERE id=?", (fid,)
     ).fetchone()[0]
     assert status == "indexed"
+
+
+@pytest.mark.asyncio
+async def test_recovery_resets_interrupted_sync_links_and_pending_files(
+    db: HistoryDB,
+) -> None:
+    """Startup recovery must handle both interruption signatures:
+
+    - links still 'syncing' (process died mid-job), and
+    - links flipped to error_message='worker not started' (shutdown tore down
+      the queue while the in-flight sync was enqueueing ingests),
+
+    plus re-enqueue 'pending' files whose original enqueue died with the
+    previous process.
+    """
+    pdf = Path(__file__).parent / "fixtures" / "two_pages.pdf"
+    cid, fid = _seed_collection_and_file(db, pdf)  # status='pending'
+
+    now = datetime.now(timezone.utc).isoformat()
+    db._conn.execute(
+        "INSERT INTO notebooklm_links "
+        "(collection_id, notebook_id, notebook_title, status, created_at) "
+        "VALUES (?, 'nb-syncing', 'A', 'syncing', ?)",
+        (cid, now),
+    )
+    db._conn.execute(
+        "INSERT INTO notebooklm_links "
+        "(collection_id, notebook_id, notebook_title, status, error_message, created_at) "
+        "VALUES (?, 'nb-orphan', 'B', 'error', 'worker not started', ?)",
+        (cid, now),
+    )
+    db._conn.commit()
+
+    bg.start(db=db, embedder=FakeEmbedder(), store=FakeVectorStore())
+    await bg.drain()
+
+    links = db._conn.execute(
+        "SELECT status, error_message FROM notebooklm_links ORDER BY notebook_id"
+    ).fetchall()
+    assert links == [
+        ("error", "Sync interrumpido por reinicio"),
+        ("error", "Sync interrumpido por reinicio"),
+    ]
+
+    status = db._conn.execute(
+        "SELECT status FROM materia_files WHERE id=?", (fid,)
+    ).fetchone()[0]
+    assert status == "indexed"

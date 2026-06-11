@@ -102,9 +102,22 @@ def test_link_sync_and_unlink_flow(client):
     res = client.post(f"/api/notebooklm-links/{link['id']}/sync")
     assert res.status_code == 202
 
-    # unlink succeeds; imported files (if any landed yet) stay
+    # let the enqueued sync (and the ingest it spawns) finish on the app's
+    # event loop before asserting further — also guarantees teardown happens
+    # with no in-flight job.
+    from tui_transcript.services.rag import background
+
+    client.portal.call(background.drain)
+
+    # the sync materialized the fake notebook source as an imported file
+    files = client.get("/api/materias/1/files").json()
+    assert any(f["origin"] == "notebooklm" for f in files)
+
+    # unlink succeeds; imported files stay
     res = client.delete(f"/api/materias/1/notebooklm-links/{link['id']}")
     assert res.status_code == 200
+    files = client.get("/api/materias/1/files").json()
+    assert any(f["origin"] == "notebooklm" for f in files)
 
 
 def test_link_unknown_notebook_404(client):

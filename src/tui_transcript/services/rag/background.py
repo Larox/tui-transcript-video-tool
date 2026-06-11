@@ -1,8 +1,9 @@
 """In-process asyncio worker for RAG ingestion.
 
 Single concurrency. The FastAPI app starts this in its lifespan; tests start
-it explicitly. On start, every materia_files row stuck in extracting/embedding
-is re-enqueued (recovery from crash).
+it explicitly. On start, every materia_files row stuck in pending/extracting/
+embedding is re-enqueued and interrupted notebooklm syncs are marked as error
+(recovery from crash/restart).
 """
 
 from __future__ import annotations
@@ -94,10 +95,13 @@ async def drain() -> None:
 
 
 async def _run() -> None:
-    assert _queue is not None
+    # Local reference: shutdown() nulls the global mid-job; the in-flight
+    # iteration must still be able to call task_done() on the real queue.
+    q = _queue
+    assert q is not None
     while True:
         try:
-            kind, kwargs = await _queue.get()
+            kind, kwargs = await q.get()
         except asyncio.CancelledError:
             return
         try:
@@ -105,7 +109,7 @@ async def _run() -> None:
         except Exception:
             logger.exception("background worker job %s failed", kind)
         finally:
-            _queue.task_done()
+            q.task_done()
 
 
 def _dispatch(kind: str, kwargs: dict) -> None:
@@ -129,13 +133,19 @@ def _dispatch(kind: str, kwargs: dict) -> None:
 
 def _recover_stuck_jobs() -> None:
     assert _db is not None
+    # 'pending' rows were enqueued in a previous process life and lost with it;
+    # extracting/embedding rows were mid-flight. Re-enqueue all three.
     rows = _db._conn.execute(
-        "SELECT id FROM materia_files WHERE status IN ('extracting', 'embedding')"
+        "SELECT id FROM materia_files WHERE status IN ('pending', 'extracting', 'embedding')"
     ).fetchall()
     for (file_id,) in rows:
         enqueue_ingest_file(file_id)
+    # Links caught mid-sync by a shutdown: either still 'syncing', or already
+    # flipped to 'error' by the in-flight job when its enqueue hit the torn-down
+    # queue ('worker not started'). Both mean the same thing — interrupted.
     _db._conn.execute(
         "UPDATE notebooklm_links SET status='error', "
-        "error_message='Sync interrumpido por reinicio' WHERE status='syncing'"
+        "error_message='Sync interrumpido por reinicio' "
+        "WHERE status='syncing' OR (status='error' AND error_message='worker not started')"
     )
     _db._conn.commit()
