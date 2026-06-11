@@ -143,7 +143,7 @@ pyproject.toml          # markitdown[pptx,docx,xlsx], notebooklm-py
 
 1. Set link `status='syncing'`. List the notebook's sources via `client.py`.
 2. For each source: fetch indexed fulltext → write `~/.tui_transcript/materia_files/{cid}/nblm-{source_id}.md` with a small front-matter header (title, notebook, fetched_at) → upsert `materia_files` row keyed on `notebooklm_source_id` (`origin='notebooklm'`, `status='pending'`, `stale=0`) → enqueue normal `ingest_file`.
-3. Notebook-level generated notes → one extra file `nblm-{notebook_id}-notes.md`, same flow, `source_type='notebooklm'`.
+3. Notebook-level generated notes → one extra file with `notebooklm_source_id = "notes-{notebook_id}"` (file `nblm-notes-{notebook_id}.md`), same flow, `source_type='notebooklm'`.
 4. Sources previously imported but no longer in the notebook → set `stale=1` (UI badge "ya no está en NotebookLM"). Never auto-delete; deletion stays manual.
 5. Set link `status='linked'`, `last_synced_at=now`. Any exception → `status='error'` + message; partial progress is kept (files already enqueued continue ingesting).
 
