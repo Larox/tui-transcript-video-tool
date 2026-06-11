@@ -69,7 +69,10 @@ export async function deleteNotebookLink(
     `${API_BASE}/materias/${collectionId}/notebooklm-links/${linkId}`,
     { method: 'DELETE' },
   );
-  if (!res.ok) throw new Error('Unlink failed');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail || 'Unlink failed');
+  }
 }
 
 export async function syncNotebookLink(linkId: number): Promise<void> {

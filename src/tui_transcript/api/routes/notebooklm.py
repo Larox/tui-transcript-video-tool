@@ -150,7 +150,23 @@ def sync_link_route(link_id: int) -> dict:
             raise HTTPException(404, f"Link {link_id} not found")
         if row[0] == "syncing":
             raise HTTPException(409, "Sync ya en curso")
-        background.enqueue_sync_notebooklm(link_id)
+        # Flip to 'syncing' before enqueueing so (a) the UI's first refetch
+        # already sees it and starts polling, and (b) a second POST in the
+        # enqueue window 409s instead of double-enqueueing.
+        db._conn.execute(
+            "UPDATE notebooklm_links SET status='syncing', error_message=NULL WHERE id=?",
+            (link_id,),
+        )
+        db._conn.commit()
+        try:
+            background.enqueue_sync_notebooklm(link_id)
+        except RuntimeError as exc:
+            db._conn.execute(
+                "UPDATE notebooklm_links SET status='error', error_message=? WHERE id=?",
+                (str(exc), link_id),
+            )
+            db._conn.commit()
+            raise HTTPException(503, "Worker no disponible; reintenta")
         return {"ok": True}
     finally:
         db.close()

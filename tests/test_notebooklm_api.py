@@ -125,3 +125,23 @@ def test_link_unknown_notebook_404(client):
         "/api/materias/1/notebooklm-links", json={"notebook_id": "nope"}
     )
     assert res.status_code == 404
+
+
+def test_sync_route_sets_syncing_before_returning(client, monkeypatch):
+    from tui_transcript.services.rag import background
+
+    res = client.post("/api/materias/1/notebooklm-links", json={"notebook_id": "nb1"})
+    link_id = res.json()["id"]
+
+    enqueued: list[int] = []
+    monkeypatch.setattr(background, "enqueue_sync_notebooklm", enqueued.append)
+    res = client.post(f"/api/notebooklm-links/{link_id}/sync")
+    assert res.status_code == 202
+    assert enqueued == [link_id]
+
+    links = client.get("/api/materias/1/notebooklm-links").json()
+    assert links[0]["status"] == "syncing"
+
+    # second POST while 'syncing' -> 409
+    res = client.post(f"/api/notebooklm-links/{link_id}/sync")
+    assert res.status_code == 409
