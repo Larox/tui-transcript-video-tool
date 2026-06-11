@@ -64,3 +64,17 @@ Open `http://localhost:5173`. The frontend proxies API requests to the backend.
 - `POST /api/files/upload` – Upload video/audio files (multipart)
 - `POST /api/transcription/start` – Start transcription
 - `GET /api/transcription/progress/{session_id}` – SSE stream of progress
+
+### Materia files & NotebookLM
+
+Upload PDFs, PowerPoint, Word, Excel, Markdown and plain-text notes per materia
+(`Archivos` tab) — everything is chunked, embedded, and searchable via RAG + MCP.
+
+To import a NotebookLM notebook into a materia:
+
+1. One-time login: `uv run --group nblm-auth tui-transcript-nblm login`
+2. In the web app: materia → Archivos → NotebookLM → Vincular notebook → Sincronizar
+
+NotebookLM access uses the unofficial `notebooklm-py` library; if Google changes
+their internals, syncs fail with a visible error (already-imported content stays
+indexed). Check session state with `uv run tui-transcript-nblm status`.
