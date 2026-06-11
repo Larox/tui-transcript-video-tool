@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 _queue: asyncio.Queue | None = None
 _task: asyncio.Task | None = None
+_loop: asyncio.AbstractEventLoop | None = None
 _db: HistoryDB | None = None
 _embedder: Embedder | None = None
 _store: VectorStore | None = None
@@ -35,13 +36,14 @@ def start(
     embedder: Embedder | None = None,
     store: VectorStore | None = None,
 ) -> None:
-    """Start the worker. Idempotent."""
-    global _queue, _task, _db, _embedder, _store
+    """Start the worker. Idempotent. Must be called from async context."""
+    global _queue, _task, _loop, _db, _embedder, _store
     if _task is not None and not _task.done():
         return
     _db = db or HistoryDB()
     _embedder = embedder or OpenAIEmbedder()
     _store = store or SqliteVecStore(db=_db)
+    _loop = asyncio.get_running_loop()
     _queue = asyncio.Queue()
     _task = asyncio.create_task(_run())
     _recover_stuck_jobs()
@@ -49,11 +51,12 @@ def start(
 
 def shutdown() -> None:
     """Stop the worker and drop state. Safe to call multiple times."""
-    global _queue, _task, _db, _embedder, _store
+    global _queue, _task, _loop, _db, _embedder, _store
     if _task is not None and not _task.done():
         _task.cancel()
     _queue = None
     _task = None
+    _loop = None
     _db = None
     _embedder = None
     _store = None
@@ -67,24 +70,37 @@ def get_components() -> tuple[Embedder | None, VectorStore | None]:
     return _embedder, _store
 
 
-def enqueue_ingest_file(file_id: int) -> None:
-    if _queue is None:
+def _put(item: tuple[str, dict]) -> None:
+    """Enqueue from any thread. asyncio.Queue is not thread-safe; jobs running
+    inside asyncio.to_thread (e.g. sync_link enqueueing ingests) must hop onto
+    the worker's loop instead of touching the queue directly.
+    """
+    q = _queue
+    loop = _loop
+    if q is None or loop is None:
         raise RuntimeError("worker not started")
-    _queue.put_nowait(("ingest_file", {"file_id": file_id}))
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    if running is loop:
+        q.put_nowait(item)
+    else:
+        # Called from a worker thread (e.g. sync_link enqueueing ingest jobs)
+        # or any non-loop thread: hop onto the loop thread.
+        loop.call_soon_threadsafe(q.put_nowait, item)
+
+
+def enqueue_ingest_file(file_id: int) -> None:
+    _put(("ingest_file", {"file_id": file_id}))
 
 
 def enqueue_reindex_transcript(video_id: int, collection_id: int) -> None:
-    if _queue is None:
-        raise RuntimeError("worker not started")
-    _queue.put_nowait(
-        ("reindex_transcript", {"video_id": video_id, "collection_id": collection_id})
-    )
+    _put(("reindex_transcript", {"video_id": video_id, "collection_id": collection_id}))
 
 
 def enqueue_sync_notebooklm(link_id: int) -> None:
-    if _queue is None:
-        raise RuntimeError("worker not started")
-    _queue.put_nowait(("sync_notebooklm", {"link_id": link_id}))
+    _put(("sync_notebooklm", {"link_id": link_id}))
 
 
 async def drain() -> None:

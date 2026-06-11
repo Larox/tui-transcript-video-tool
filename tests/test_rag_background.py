@@ -73,6 +73,62 @@ async def test_recover_stuck_jobs_on_start(db: HistoryDB) -> None:
 
 
 @pytest.mark.asyncio
+async def test_sync_notebooklm_runs_through_real_worker(
+    db: HistoryDB, tmp_path: Path, monkeypatch
+) -> None:
+    """Full path with no enqueue monkeypatching: real queue -> sync job on a
+    worker thread -> thread-safe enqueue of the ingest job from that thread ->
+    ingest completes -> drain returns.
+    """
+    import tui_transcript.services.rag.storage as rag_storage
+    from tui_transcript.services.notebooklm import client as nblm_client
+    from tui_transcript.services.notebooklm.client import FakeNotebookLMClient
+    from tui_transcript.services.notebooklm.types import NotebookInfo, NotebookSource
+
+    monkeypatch.setattr(rag_storage, "MATERIA_FILES_ROOT", tmp_path / "files")
+    fake = FakeNotebookLMClient(
+        notebooks=[NotebookInfo(id="nb1", title="Redes")],
+        sources={"nb1": [NotebookSource(id="s1", title="Paper")]},
+        texts={("nb1", "s1"): "contenido de prueba para chunks"},
+        notes={},
+    )
+    nblm_client.set_client(fake)
+    try:
+        db._conn.execute(
+            "INSERT INTO collections (name, collection_type, description, created_at, updated_at) "
+            "VALUES ('Redes', 'course', '', '2026-06-10', '2026-06-10')"
+        )
+        db._conn.commit()
+        cid = db._conn.execute("SELECT id FROM collections").fetchone()[0]
+        cur = db._conn.execute(
+            "INSERT INTO notebooklm_links "
+            "(collection_id, notebook_id, notebook_title, status, created_at) "
+            "VALUES (?, 'nb1', 'Redes', 'linked', '2026-06-10')",
+            (cid,),
+        )
+        db._conn.commit()
+        link_id = cur.lastrowid
+
+        store = FakeVectorStore()
+        bg.start(db=db, embedder=FakeEmbedder(), store=store)
+        bg.enqueue_sync_notebooklm(link_id)
+        await bg.drain()
+
+        link = db._conn.execute(
+            "SELECT status FROM notebooklm_links WHERE id=?", (link_id,)
+        ).fetchone()
+        assert link[0] == "linked"
+        row = db._conn.execute(
+            "SELECT status, origin FROM materia_files WHERE collection_id=?", (cid,)
+        ).fetchone()
+        assert row == ("indexed", "notebooklm")
+        assert any(c.source_type == "notebooklm" for c in store._items)
+    finally:
+        nblm_client.set_client(None)
+        bg.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_recovery_resets_interrupted_sync_links_and_pending_files(
     db: HistoryDB,
 ) -> None:
