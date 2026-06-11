@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { MateriaFiles } from '@/components/MateriaFiles';
+import { NotebookLMCard } from '@/components/NotebookLMCard';
 import { useState } from 'react';
 
 type Tab = 'clases' | 'archivos';
@@ -264,7 +265,12 @@ export function CourseDetail() {
           </>
         )}
 
-        {activeTab === 'archivos' && <MateriaFiles collectionId={collection.id} />}
+        {activeTab === 'archivos' && (
+          <div className="space-y-6">
+            <NotebookLMCard collectionId={collection.id} />
+            <MateriaFiles collectionId={collection.id} />
+          </div>
+        )}
       </div>
     </div>
   );

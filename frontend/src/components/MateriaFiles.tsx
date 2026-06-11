@@ -19,7 +19,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
-const ACCEPT = '.pdf,application/pdf';
+const ACCEPT = '.pdf,.pptx,.docx,.xlsx,.md,.txt';
 
 function formatSize(bytes: number) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -109,7 +109,7 @@ export function MateriaFiles({ collectionId }: { collectionId: number }) {
             ) : (
               <UploadIcon className="size-3.5 mr-1.5" />
             )}
-            Subir PDF
+            Subir archivos
           </Button>
         </div>
       </div>
@@ -129,7 +129,7 @@ export function MateriaFiles({ collectionId }: { collectionId: number }) {
         </div>
       ) : files.length === 0 ? (
         <p className="text-sm text-muted-foreground italic">
-          No hay archivos en esta materia. Sube un PDF para empezar.
+          No hay archivos en esta materia. Sube PDFs, presentaciones, documentos o apuntes.
         </p>
       ) : (
         <div className="space-y-2">
@@ -141,6 +141,8 @@ export function MateriaFiles({ collectionId }: { collectionId: number }) {
                   <p className="text-sm font-medium truncate">{f.filename}</p>
                   <p className="text-xs text-muted-foreground">
                     {formatSize(f.size_bytes)} · {f.status}
+                    {f.origin === 'notebooklm' ? ' · NotebookLM' : ''}
+                    {f.stale ? ' · ya no está en NotebookLM' : ''}
                     {f.error_message ? ` — ${f.error_message}` : ''}
                   </p>
                 </div>
