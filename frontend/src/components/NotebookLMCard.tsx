@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, BookOpen, Link2, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import {
   createNotebookLink,
@@ -96,6 +96,18 @@ export function NotebookLMCard({ collectionId }: { collectionId: number }) {
       return items.some((l) => l.status === 'syncing') ? 2000 : false;
     },
   });
+
+  // When a sync finishes (links transition out of 'syncing'), refresh the
+  // materia files list — the per-row invalidation fires right after the 202,
+  // before any files are materialized.
+  const anySyncing = links.some((l) => l.status === 'syncing');
+  const prevSyncing = useRef(false);
+  useEffect(() => {
+    if (prevSyncing.current && !anySyncing) {
+      queryClient.invalidateQueries({ queryKey: ['materia-files', collectionId] });
+    }
+    prevSyncing.current = anySyncing;
+  }, [anySyncing, collectionId, queryClient]);
 
   const { data: notebooks = [], isLoading: loadingNotebooks } = useQuery({
     queryKey: ['notebooklm-notebooks'],
